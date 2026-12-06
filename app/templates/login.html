@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Вход · KS Quiz{% endblock %}
+{% block content %}
+<section class="narrow">
+  <p class="eyebrow">Кабинет ведущего</p>
+  <h1>Вход</h1>
+  <p class="lead">Один пароль на весь сервер. Участники его не знают и сюда не попадают.</p>
+  <form method="post" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="next" value="{{ next_url }}">
+    <label>Пароль
+      <input type="password" name="password" autocomplete="current-password" required autofocus>
+    </label>
+    <button class="button" type="submit">Войти</button>
+  </form>
+</section>
+{% endblock %}

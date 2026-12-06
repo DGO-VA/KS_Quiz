@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Сверка · {{ conduct.title }}{% endblock %}
+{% block content %}
+<p class="eyebrow"><a href="{{ url_for('admin.conduct_detail', conduct_id=conduct.id) }}">{{ conduct.title }}</a></p>
+<h1>Сверка</h1>
+<p class="lead">Непроверенные ответы подсвечены. Пока балл не стоит, в сводную он не входит.</p>
+<p class="row-actions">
+  <a class="button secondary" href="{{ url_for('admin.review', conduct_id=conduct.id) }}">Все команды</a>
+  <a class="button secondary" href="{{ url_for('admin.review', conduct_id=conduct.id, pending=1) }}">Только непроверенные{% if pending %} · {{ pending }}{% endif %}</a>
+</p>
+{% if cards %}
+<form method="post" class="stack">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% for card in cards %}
+  <article class="block pending">
+    <p class="eyebrow">{{ card.attempt.team_name }} · {{ card.section.title }}</p>
+    <h2>{{ card.question.prompt or "Вопрос без текста" }}</h2>
+    <p>Ответ: {{ card.given }}</p>
+    <p class="muted">{{ card.why }}</p>
+    {% if card.question.answer_kind == "text" and card.question.accepted %}
+    <ul class="plain">
+      {% for item in card.question.accepted %}
+      <li>{{ item.text }} — {{ fmt_points(item.points) }}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% if card.answer.audio_name %}
+    <audio controls src="{{ url_for('admin.answer_audio', conduct_id=conduct.id, answer_id=card.answer.id) }}"></audio>
+    {% endif %}
+    <label>Баллы
+      <input type="number" step="0.5" name="points-{{ card.answer.id }}" placeholder="вписать">
+    </label>
+    <label class="check"><input type="checkbox" name="clear-{{ card.answer.id }}" value="1"> снять ручной балл</label>
+  </article>
+  {% endfor %}
+  <button class="button" type="submit">Сохранить баллы</button>
+</form>
+{% elif only_pending %}
+<p class="note">Непроверенных ответов нет.</p>
+{% else %}
+<p class="muted">Ответов, которые ждут ведущего, нет. Ниже сводная по всем командам.</p>
+{% endif %}
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr><th>Место</th><th>Команда</th><th>Баллы</th><th>Ждёт</th><th>Максимум</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr class="{% if row.summary.pending %}pending{% endif %}">
+        <td>{{ loop.index }}</td>
+        <td>{{ row.attempt.team_name }}{% if row.attempt.is_paper %} <span class="badge">бумага</span>{% endif %}</td>
+        <td>{{ fmt_points(row.summary.got) }}</td>
+        <td>{% if row.summary.pending %}{{ row.summary.pending }}{% else %}—{% endif %}</td>
+        <td>{{ fmt_points(row.summary.max) }}</td>
+        <td><a href="{{ url_for('admin.attempt_detail', conduct_id=conduct.id, attempt_id=row.attempt.id) }}">Открыть бланк</a></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6">Команд нет.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

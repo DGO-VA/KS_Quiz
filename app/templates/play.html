@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+{% block title %}{{ conduct.title }}{% endblock %}
+{% block body_class %}play{% endblock %}
+{% block main_class %}play-wrap{% endblock %}
+{% block content %}
+{% if conduct.mode == "paper" %}
+<section class="narrow">
+  <p class="eyebrow">{{ conduct.title }}</p>
+  <h1>Этот квиз идёт на бумаге</h1>
+  <p class="lead">Смотрите вопросы на проекторе и пишите ответы в бланк. Ссылка для команд ответы не принимает.</p>
+</section>
+{% elif not attempt %}
+<section class="narrow">
+  <p class="eyebrow">{{ conduct.title }}</p>
+  <h1>Название команды</h1>
+  <form method="post" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="action" value="join">
+    <label>Команда
+      <input type="text" name="team_name" maxlength="60" required autocomplete="organization" autofocus>
+    </label>
+    <label>Код возврата, если уже начинали
+      <input type="text" name="rejoin_code" maxlength="8" autocapitalize="characters">
+    </label>
+    <button class="button" type="submit">Войти</button>
+  </form>
+</section>
+{% elif phase == "submitted" %}
+<section class="narrow">
+  <p class="eyebrow">{{ attempt.team_name }}</p>
+  <h1>Ответы приняты</h1>
+  <p class="lead">Результаты объявит ведущий.</p>
+  <form method="post">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="button secondary" name="action" value="leave" type="submit">Это не наша команда</button>
+  </form>
+</section>
+{% elif phase == "closed" %}
+<section class="narrow">
+  <p class="eyebrow">{{ attempt.team_name }}</p>
+  <h1>Приём ответов закрыт</h1>
+</section>
+{% elif phase == "wait" %}
+<section class="narrow">
+  <p class="eyebrow">{{ attempt.team_name }}</p>
+  <h1>Ждём ведущего</h1>
+  <p class="lead">Команда записана. Когда запуск откроют, страница обновится сама.</p>
+  <p>Код возврата: <strong>{{ attempt.rejoin_code }}</strong></p>
+  <div hidden data-clock data-server-now="{{ server_now_iso }}" data-phase="wait" data-section-id="" data-sync="{{ url_for('play.state', token=token) }}"></div>
+</section>
+{% elif phase == "ready" %}
+<section class="narrow">
+  <p class="eyebrow">{{ attempt.team_name }}</p>
+  <h1>Можно начинать</h1>
+  <p class="lead">Таймер пойдёт на сервере с момента нажатия. У других команд своё время.</p>
+  <p>Код возврата: <strong>{{ attempt.rejoin_code }}</strong></p>
+  <form method="post">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="button" name="action" value="start" type="submit">Начать</button>
+  </form>
+</section>
+{% elif phase == "overtime" %}
+{% if exam_deadline_iso %}
+<div class="timerbar timerbar-exam">
+  <div><strong>Весь экзамен</strong></div>
+  <div class="clock" data-clock data-deadline="{{ exam_deadline_iso }}" data-server-now="{{ server_now_iso }}">00:00</div>
+</div>
+{% endif %}
+<section class="narrow">
+  <p class="eyebrow">{{ attempt.team_name }}</p>
+  <h1>Время разделов вышло</h1>
+  <form method="post">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="button" name="action" value="finish" type="submit" data-confirm="Сдать бланк?">Сдать бланк</button>
+  </form>
+</section>
+{% else %}
+{% if exam_deadline_iso %}
+<div class="timerbar timerbar-exam">
+  <div><strong>Весь экзамен</strong><span class="muted">общий лимит</span></div>
+  <div class="clock" data-exam-clock data-clock data-deadline="{{ exam_deadline_iso }}" data-server-now="{{ server_now_iso }}">00:00</div>
+</div>
+{% endif %}
+<div class="timerbar">
+  <div>
+    <strong>{{ section.title if section else "Раздел" }}</strong>
+    <span class="muted">{% if beat_kind == "prep" %}Подготовка{% elif beat_kind == "record" %}Запись ответа{% elif flow == "listen" %}Аудирование{% else %}Раздел {{ (section_index or 0) + 1 }} из {{ section_count }}{% endif %}</span>
+  </div>
+  <div class="clock" data-clock data-deadline="{{ deadline_iso }}" data-server-now="{{ server_now_iso }}" data-phase="section" data-section-id="{{ section.id if section else '' }}" data-mark="{{ mark }}" data-sync="{{ url_for('play.state', token=token) }}">00:00</div>
+</div>
+{% if flow == "listen" %}
+<p class="note">Этот блок идёт сам и не переключается. Когда аудио закончится, откроется следующий.</p>
+{% elif flow == "speak" and beat_kind == "prep" %}
+<p class="note">Подготовка. Микрофон включится сам, когда это время кончится.</p>
+{% elif flow == "speak" and beat_kind == "record" %}
+<p class="note">Говорите. Запись остановится по таймеру{% if play_audio %} вместе с аудио{% endif %}.</p>
+{% elif flow == "board" %}
+<p class="note">Между заданиями можно переключаться. Ответы сохраняются.</p>
+{% endif %}
+<p class="save-line"><span data-save-status></span> Код возврата: {{ attempt.rejoin_code }}</p>
+<form method="post" class="stack" data-play-form action="{{ url_for('play.entry', token=token) }}">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if flow == "board" %}
+  <div class="task-switch" data-task-switch data-key="{{ conduct.id }}-{{ section.id }}">
+    {% for question in questions %}
+    <button type="button" data-task="{{ loop.index0 }}">{{ loop.index }}</button>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% for question in questions %}
+  {% set saved = saved_map[question.id] %}
+  <article class="block" {% if flow == "board" %}data-task-panel{% endif %}>
+    <h2>{{ question.prompt }}</h2>
+    {% for media in question.media %}
+      {% if media.kind == "image" %}
+      <img class="shot" src="{{ url_for('play.media', token=token, filename=media.file) }}" alt="">
+      {% elif media.kind == "audio" and flow == "listen" %}
+      <audio data-exam-audio autoplay playsinline src="{{ url_for('play.media', token=token, filename=media.file) }}"></audio>
+      <button type="button" class="button secondary" data-exam-play>Включить звук</button>
+      {% elif media.kind == "audio" and flow == "speak" and play_audio %}
+      <audio data-exam-audio autoplay playsinline src="{{ url_for('play.media', token=token, filename=media.file) }}"></audio>
+      <button type="button" class="button secondary" data-exam-play>Включить звук</button>
+      {% elif media.kind == "audio" and flow != "speak" %}
+      <audio controls src="{{ url_for('play.media', token=token, filename=media.file) }}"></audio>
+      {% elif media.kind == "video" and flow == "together" %}
+      <video controls src="{{ url_for('play.media', token=token, filename=media.file) }}"></video>
+      {% elif media.kind == "video" %}
+      <video controls src="{{ url_for('play.media', token=token, filename=media.file) }}"></video>
+      {% endif %}
+    {% endfor %}
+    {% if question.answer_kind == "single" or question.answer_kind == "multi" %}
+      {% for choice in question.choices %}
+      <label class="option">
+        <input type="{{ 'radio' if question.answer_kind == 'single' else 'checkbox' }}" name="q-{{ question.id }}" value="{{ choice.id }}" {% if choice.id in saved.selected %}checked{% endif %}>
+        <span>{{ choice.text }}</span>
+      </label>
+      {% endfor %}
+    {% elif question.answer_kind == "text" %}
+      <label>Ответ
+        <input type="text" name="q-{{ question.id }}" value="{{ saved.text }}" maxlength="5000" autocomplete="off">
+      </label>
+    {% elif question.answer_kind == "audio" and not (flow == "speak" and beat_kind == "prep") %}
+      <div data-recorder data-limit="{% if flow == 'speak' %}{{ remaining }}{% else %}{{ question.audio_limit_sec }}{% endif %}" data-auto="{% if flow == 'speak' %}1{% endif %}" data-upload="{{ url_for('play.audio', token=token, question_id=question.id) }}">
+        <button type="button" class="button" data-rec>Записать</button>
+        <button type="button" class="button secondary" data-stop hidden>Стоп</button>
+        <p data-rec-status>{% if flow == "speak" %}Запись по таймеру, {{ remaining }} с.{% elif saved.audio %}Запись уже есть. Можно записать заново, лимит {{ question.audio_limit_sec }} с.{% else %}Лимит {{ question.audio_limit_sec }} с.{% endif %}</p>
+        <audio data-preview controls {% if not saved.audio %}hidden{% else %}src="{{ url_for('play.answer_audio', token=token, question_id=question.id) }}"{% endif %}></audio>
+      </div>
+    {% endif %}
+  </article>
+  {% endfor %}
+  <p class="row-actions">
+    <button class="button secondary" name="action" value="save" type="submit">Сохранить</button>
+    {% if flow not in ["listen", "speak"] %}
+    <button class="button" name="action" value="finish" type="submit" data-confirm="Сдать бланк? После сдачи ответы не изменяются.">Сдать бланк</button>
+    {% endif %}
+  </p>
+</form>
+<form method="post">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button class="linkish" name="action" value="leave" type="submit">Выйти из команды</button>
+</form>
+{% endif %}
+<noscript><p class="note">Без JavaScript таймер не тикает сам, но кнопка «Сохранить» и «Сдать бланк» работают. Запись голоса просит включить скрипты.</p></noscript>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='clock.js') }}"></script>
+<script src="{{ url_for('static', filename='play.js') }}"></script>
+{% endblock %}

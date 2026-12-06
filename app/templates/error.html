@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · KS Quiz{% endblock %}
+{% block content %}
+<section class="narrow">
+  <h1>{{ title }}</h1>
+  <p class="lead">{{ text }}</p>
+  {% if show_nav %}
+  <p><a class="button secondary" href="{{ url_for('admin.dashboard') }}">На главную</a></p>
+  {% endif %}
+</section>
+{% endblock %}

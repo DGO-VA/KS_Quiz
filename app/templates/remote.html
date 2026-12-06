@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Пульт · {{ conduct.title }}{% endblock %}
+{% block content %}
+<p class="eyebrow"><a href="{{ url_for('admin.conduct_detail', conduct_id=conduct.id) }}">{{ conduct.title }}</a></p>
+<h1>Пульт</h1>
+{% if clock and clock.deadline %}
+<div class="timerbar">
+  <div>
+    <strong>{% if clock.section %}{{ clock.section.title }}{% else %}Таймер{% endif %}</strong>
+  </div>
+  <div class="clock clock-huge" data-clock data-deadline="{{ clock.deadline.isoformat() }}" data-server-now="{{ server_now_iso }}" data-phase="{{ clock.phase }}" data-section-id="{{ clock.section.id if clock.section else '' }}" data-sync="{{ url_for('admin.conduct_clock_json', conduct_id=conduct.id) }}">00:00</div>
+</div>
+{% elif conduct.mode == "free" %}
+<p class="note">Свободный старт: на проекторе листаются разделы, у команд свои часы.</p>
+{% else %}
+<p class="note">Таймер ещё не запущен.</p>
+{% endif %}
+<div class="row-actions">
+  {% if conduct.started_at is none and conduct.mode != "free" %}
+  <form method="post" action="{{ url_for('admin.conduct_action', conduct_id=conduct.id) }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="action" value="start">
+    <button class="button" type="submit">Запустить таймер</button>
+  </form>
+  {% endif %}
+  {% if conduct.status != "live" %}
+  <form method="post" action="{{ url_for('admin.conduct_action', conduct_id=conduct.id) }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="action" value="open">
+    <button class="button secondary" type="submit">Открыть приём</button>
+  </form>
+  {% endif %}
+  {% if conduct.status == "live" %}
+  <form method="post" action="{{ url_for('admin.conduct_action', conduct_id=conduct.id) }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="action" value="bonus">
+    <button class="button" type="submit">+1 минута</button>
+  </form>
+  {% endif %}
+</div>
+{% if conduct.mode == "free" %}
+<form method="post" action="{{ url_for('admin.projector_control', conduct_id=conduct.id) }}" class="row-actions">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button class="button secondary" name="step" value="prev" type="submit">Предыдущий раздел</button>
+  <button class="button secondary" name="step" value="next" type="submit">Следующий раздел</button>
+</form>
+{% endif %}
+<form method="post" action="{{ url_for('admin.projector_control', conduct_id=conduct.id) }}" class="row-actions">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button class="button secondary" name="focus" value="prev" type="submit">Предыдущий вопрос</button>
+  <button class="button secondary" name="focus" value="next" type="submit">Следующий вопрос</button>
+  <button class="button secondary" name="focus" value="all" type="submit">Весь раздел</button>
+</form>
+<p><a class="button" href="{{ present_url }}" target="_blank" rel="noopener">Открыть проектор</a></p>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='clock.js') }}"></script>
+<script src="{{ url_for('static', filename='admin.js') }}"></script>
+{% endblock %}

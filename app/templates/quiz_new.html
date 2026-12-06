@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Новый квиз · KS Quiz{% endblock %}
+{% block content %}
+<section class="narrow">
+  <p class="eyebrow">Конструктор</p>
+  <h1>Новый квиз</h1>
+  <form method="post" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Название
+      <input type="text" name="title" maxlength="200" required autofocus placeholder="Например, осенний кубок">
+    </label>
+    <button class="button" type="submit">Создать и перейти к вопросам</button>
+  </form>
+</section>
+{% endblock %}

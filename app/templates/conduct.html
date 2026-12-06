@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block title %}{{ conduct.title }} · KS Quiz{% endblock %}
+{% block content %}
+<p class="eyebrow"><a href="{{ url_for('admin.quiz_detail', quiz_id=conduct.quiz_id) }}">{{ conduct.quiz.title }}</a></p>
+<h1>{{ conduct.title }}</h1>
+<p class="lead">{{ mode_label[conduct.mode] }} · {{ status_label[conduct.status] }} · команд {{ conduct.attempts|length }}/{{ conduct.team_limit }}</p>
+{% if deploy_mode == "local" %}
+<p class="note">Сейчас сервер только на этом компьютере. Телефоны в сети заработают в режиме lan, а постоянная ссылка из интернета — в режиме internet.</p>
+{% endif %}
+{% if clock and clock.deadline %}
+<div class="timerbar">
+  <div>
+    <strong>{% if clock.section %}{{ clock.section.title }}{% else %}Таймер{% endif %}</strong>
+    <span class="muted">{% if clock.phase == "done" %}Время разделов вышло{% else %}Раздел {{ (clock.section_index or 0) + 1 }} из {{ clock.section_count }}{% endif %}</span>
+  </div>
+  <div class="clock" data-clock data-deadline="{{ clock.deadline.isoformat() }}" data-server-now="{{ server_now_iso }}" data-phase="{{ clock.phase }}" data-section-id="{{ clock.section.id if clock.section else '' }}" data-sync="{{ url_for('admin.conduct_clock_json', conduct_id=conduct.id) }}">00:00</div>
+</div>
+{% elif conduct.mode == "free" and conduct.status == "live" %}
+<p class="note">У каждой команды свой таймер. Он стартует, когда команда нажимает «Начать».</p>
+{% endif %}
+<div class="row-actions">
+  {% if conduct.status != "live" and conduct.status != "archived" %}
+  <form method="post" action="{{ url_for('admin.conduct_action', conduct_id=conduct.id) }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="action" value="open">
+    <button class="button secondary" type="submit">Открыть приём</button>
+  </form>
+  {% endif %}
+  {% if conduct.mode != "free" and conduct.started_at is none and conduct.status != "archived" %}
+  <form method="post" action="{{ url_for('admin.conduct_action', conduct_id=conduct.id) }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="action" value="start">
+    <button class="button" type="submit">Запустить таймер</button>
+  </form>
+  {% endif %}
+  {% if conduct.status == "live" %}
+  <form method="post" action="{{ url_for('admin.conduct_action', conduct_id=conduct.id) }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="action" value="bonus">
+    <button class="button secondary" type="submit">+1 минута</button>
+  </form>
+  <form method="post" action="{{ url_for('admin.conduct_action', conduct_id=conduct.id) }}" data-confirm="Закрыть приём и сдать все бланки?">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="action" value="close">
+    <button class="button secondary" type="submit">Завершить</button>
+  </form>
+  {% endif %}
+  <a class="button" href="{{ url_for('admin.review', conduct_id=conduct.id) }}">Сверка{% if pending %} · {{ pending }}{% endif %}</a>
+  <a class="button secondary" href="{{ url_for('admin.remote', conduct_id=conduct.id) }}">Пульт</a>
+</div>
+<div class="split-cards">
+  <article class="block">
+    <h2>{% if conduct.mode == "paper" %}Ссылка участникам{% else %}Ссылка командам{% endif %}</h2>
+    {% if conduct.mode == "paper" %}
+    <p class="muted">По этой ссылке нет ответов: там написано, что квиз идёт на бумаге.</p>
+    {% endif %}
+    <p class="url">{{ public_url }}</p>
+    <button class="button secondary" type="button" data-copy="{{ public_url }}">Копировать</button>
+    <img class="qr" alt="QR ссылки командам" src="{{ public_qr }}">
+  </article>
+  <article class="block">
+    <h2>Проектор</h2>
+    <p class="muted">На экране вопросы без правильных ответов. Кнопки ведущего на этой ссылке не показаны.</p>
+    <p class="url">{{ present_url }}</p>
+    <button class="button secondary" type="button" data-copy="{{ present_url }}">Копировать</button>
+    <a class="button secondary" href="{{ present_url }}" target="_blank" rel="noopener">Открыть</a>
+    <img class="qr" alt="QR проектора" src="{{ present_qr }}">
+  </article>
+</div>
+<section>
+  <h2>Бумага</h2>
+  <div class="row-actions">
+    <a class="button secondary" href="{{ url_for('admin.pdf_questions', conduct_id=conduct.id) }}">PDF с вопросами</a>
+    <a class="button secondary" href="{{ url_for('admin.pdf_blanks', conduct_id=conduct.id) }}">PDF только с полями</a>
+  </div>
+  <form method="post" action="{{ url_for('admin.add_paper', conduct_id=conduct.id) }}" class="section-edit">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Команда с бумажного бланка
+      <input type="text" name="team_name" maxlength="60" placeholder="Название команды">
+    </label>
+    <button class="button" type="submit">Внести бланк</button>
+  </form>
+</section>
+<section>
+  <h2>Команды</h2>
+  <div class="row-actions">
+    <a class="button secondary" href="{{ url_for('admin.export_summary', conduct_id=conduct.id) }}">Сводная CSV</a>
+    <a class="button secondary" href="{{ url_for('admin.export_answers', conduct_id=conduct.id) }}">Ответы CSV</a>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Команда</th><th>Статус</th><th>Баллы</th><th>Ждёт</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+        <tr class="{% if row.summary.pending %}pending{% endif %}">
+          <td>{{ row.attempt.team_name }}{% if row.attempt.is_paper %} <span class="badge">бумага</span>{% endif %}</td>
+          <td>{{ status_label[row.attempt.status] }}</td>
+          <td>{{ fmt_points(row.summary.got) }} <span class="muted">/ {{ fmt_points(row.summary.max) }}</span></td>
+          <td>{% if row.summary.pending %}{{ row.summary.pending }}{% else %}—{% endif %}</td>
+          <td>
+            <a href="{{ url_for('admin.attempt_detail', conduct_id=conduct.id, attempt_id=row.attempt.id) }}">Бланк</a>
+            · <a href="{{ url_for('admin.blank', conduct_id=conduct.id, attempt_id=row.attempt.id) }}">Лист ответов</a>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5">Команд пока нет.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="muted">Пока ответ не проверен, его баллы не входят в сумму, поэтому место может быть занижено.</p>
+</section>
+<details class="help">
+  <summary>Ещё</summary>
+  <div class="row-actions">
+    {% if conduct.status != "archived" %}
+    <form method="post" action="{{ url_for('admin.conduct_action', conduct_id=conduct.id) }}">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="action" value="archive">
+      <button class="button secondary" type="submit">В архив запусков</button>
+    </form>
+    {% else %}
+    <form method="post" action="{{ url_for('admin.conduct_action', conduct_id=conduct.id) }}">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="action" value="unarchive">
+      <button class="button secondary" type="submit">Вернуть из архива</button>
+    </form>
+    {% endif %}
+    <form method="post" action="{{ url_for('admin.conduct_action', conduct_id=conduct.id) }}" data-confirm="Сбросить таймер и снова открыть электронные бланки? Ответы сохранятся.">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="action" value="reset">
+      <button class="button secondary" type="submit">Сбросить таймер</button>
+    </form>
+    <form method="post" action="{{ url_for('admin.delete_conduct', conduct_id=conduct.id) }}" data-confirm="Удалить проведение и все бланки без восстановления?">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="button danger" type="submit">Удалить проведение</button>
+    </form>
+  </div>
+</details>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='clock.js') }}"></script>
+<script src="{{ url_for('static', filename='admin.js') }}"></script>
+{% endblock %}

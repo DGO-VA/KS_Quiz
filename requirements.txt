@@ -1,0 +1,11 @@
+Flask>=3.0,<4
+Flask-SQLAlchemy>=3.1,<4
+SQLAlchemy>=2.0,<3
+Werkzeug>=3.0,<4
+waitress>=3.0
+fpdf2>=2.8
+cryptography>=42
+qrcode>=7.4
+pillow>=10
+python-dotenv>=1.0
+mutagen>=1.47

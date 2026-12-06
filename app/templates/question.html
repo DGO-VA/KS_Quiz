@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}Вопрос · {{ quiz.title }}{% endblock %}
+{% block content %}
+<p class="eyebrow"><a href="{{ url_for('admin.quiz_detail', quiz_id=quiz.id) }}">{{ quiz.title }}</a> · {{ section.title }}</p>
+<h1>{% if question %}Вопрос{% else %}Новый вопрос{% endif %}</h1>
+<p class="lead">Текст, картинка и медиа могут быть вместе. Ответ один: варианты, текст или запись голоса.</p>
+<form method="post" enctype="multipart/form-data" class="stack" id="question-form">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="section_id" value="{{ section.id }}">
+  <label>Текст вопроса
+    <textarea name="prompt" rows="4" maxlength="5000">{{ draft.prompt }}</textarea>
+  </label>
+  <fieldset>
+    <legend>Медиа</legend>
+    {% if question %}
+      {% for media in question.media %}
+      <label class="media-line">
+        {% if media.kind == "image" %}
+        <img src="{{ url_for('admin.quiz_media', quiz_id=quiz.id, media_id=media.id) }}" alt="">
+        {% elif media.kind == "audio" %}
+        <audio controls src="{{ url_for('admin.quiz_media', quiz_id=quiz.id, media_id=media.id) }}"></audio>
+        {% else %}
+        <video controls src="{{ url_for('admin.quiz_media', quiz_id=quiz.id, media_id=media.id) }}"></video>
+        {% endif %}
+        <span><input type="checkbox" name="delete_media" value="{{ media.id }}"> убрать {{ media.original_name or media.kind }}</span>
+      </label>
+      {% endfor %}
+    {% endif %}
+    <label>Добавить картинку, аудио или видео
+      <input type="file" name="media" accept="image/*,audio/*,video/*" multiple>
+    </label>
+    <p class="muted">До шести файлов. Картинка до 8 МБ, видео до 40 МБ. У аудирования длина раздела станет равна аудио.</p>
+  </fieldset>
+  <fieldset>
+    <legend>Как отвечают</legend>
+    <div class="picks">
+      {% for value, label in (("single", "Один вариант"), ("multi", "Несколько вариантов"), ("text", "Текст"), ("audio", "Запись голоса")) %}
+      <label class="pick">
+        <input type="radio" name="answer_kind" value="{{ value }}" {% if draft.answer_kind == value %}checked{% endif %}>
+        <span>{{ label }}</span>
+      </label>
+      {% endfor %}
+    </div>
+  </fieldset>
+  <div data-kind="single multi" class="stack">
+    <p>Баллы ставятся, если вариант выбран. У неверного оставьте 0. Отрицательное число снимает баллы, но итог вопроса не уходит ниже нуля.</p>
+    <label class="inline">Сколько баллов ставить кнопкой «В зачёт»
+      <input id="score-step" type="number" step="0.5" value="1">
+    </label>
+    <div data-rows>
+      {% for choice in draft.choices %}
+      <div class="editor-row">
+        <input name="choice_text" value="{{ choice.text }}" placeholder="Вариант" maxlength="500">
+        <input name="choice_points" type="number" step="0.5" value="{{ choice.points }}">
+        <button type="button" data-set="score">В зачёт</button>
+        <button type="button" data-set="0">Не в зачёт</button>
+        <button type="button" data-remove>Убрать</button>
+      </div>
+      {% endfor %}
+    </div>
+    <button type="button" class="button secondary" data-add="#tpl-choice">Добавить вариант</button>
+  </div>
+  <div data-kind="text" class="stack">
+    <p>Если ответ совпадёт с формулировкой, баллы встанут сами. Любой другой текст попадёт на сверку и будет подсвечен.</p>
+    <div data-rows>
+      {% for item in draft.accepted %}
+      <div class="editor-row">
+        <input name="accepted_text" value="{{ item.text }}" placeholder="Верная формулировка" maxlength="300">
+        <input name="accepted_points" type="number" step="0.5" value="{{ item.points }}">
+        <button type="button" data-remove>Убрать</button>
+      </div>
+      {% endfor %}
+    </div>
+    <button type="button" class="button secondary" data-add="#tpl-accepted">Добавить формулировку</button>
+  </div>
+  <div data-kind="audio" class="split">
+    <label>Лимит записи, секунды
+      <input type="number" name="audio_limit_sec" min="5" max="600" value="{{ draft.audio_limit_sec }}">
+    </label>
+    <label>Максимум баллов, ставит ведущий
+      <input type="number" name="audio_max_points" step="0.5" value="{{ draft.audio_max_points }}">
+    </label>
+    <p class="muted">Разбора записи нет: ведущий слушает и вписывает балл. Пока балл не стоит, ответ подсвечен.</p>
+  </div>
+  <fieldset>
+    <legend>Спикинг</legend>
+    <p class="muted">Работает, когда у раздела выбран режим «Спикинг». Подготовка идёт молча, потом запись включается сама.</p>
+    <div class="split">
+      <label>Подготовка, секунды
+        <input type="number" name="prep_sec" min="0" max="600" value="{{ draft.prep_sec }}">
+      </label>
+      <label>Ответ, секунды
+        <input type="number" name="answer_sec" min="0" max="600" value="{{ draft.answer_sec }}">
+      </label>
+    </div>
+    <label class="check"><input type="checkbox" name="play_with_record" value="1" {% if draft.play_with_record %}checked{% endif %}> запись одновременно с аудио, ровно на его длину</label>
+  </fieldset>
+  <button class="button" type="submit">Сохранить вопрос</button>
+</form>
+<template id="tpl-choice">
+  <div class="editor-row">
+    <input name="choice_text" placeholder="Вариант" maxlength="500">
+    <input name="choice_points" type="number" step="0.5" value="0">
+    <button type="button" data-set="score">В зачёт</button>
+    <button type="button" data-set="0">Не в зачёт</button>
+    <button type="button" data-remove>Убрать</button>
+  </div>
+</template>
+<template id="tpl-accepted">
+  <div class="editor-row">
+    <input name="accepted_text" placeholder="Верная формулировка" maxlength="300">
+    <input name="accepted_points" type="number" step="0.5" value="1">
+    <button type="button" data-remove>Убрать</button>
+  </div>
+</template>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='admin.js') }}"></script>{% endblock %}

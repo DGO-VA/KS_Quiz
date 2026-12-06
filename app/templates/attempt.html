@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block title %}{{ attempt.team_name }} · бланк{% endblock %}
+{% block content %}
+<p class="eyebrow"><a href="{{ url_for('admin.review', conduct_id=conduct.id) }}">Сверка</a></p>
+<h1>{{ attempt.team_name }}</h1>
+<p class="lead">{% if attempt.is_paper %}Бумажный бланк. Ответы вносит ведущий, фото прикладывается к спорным местам.{% else %}Электронный бланк. Ответы команды здесь только для сверки.{% endif %}</p>
+<p>Код возврата: <strong>{{ attempt.rejoin_code }}</strong></p>
+<p><a href="{{ url_for('admin.blank', conduct_id=conduct.id, attempt_id=attempt.id) }}">Лист ответов без баллов</a></p>
+<form method="post" enctype="multipart/form-data" class="stack">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Название команды
+    <input type="text" name="team_name" value="{{ attempt.team_name }}" maxlength="60">
+  </label>
+  {% set number = namespace(n=0) %}
+  {% for section in snapshot.sections %}
+    <h2>{{ section.title }} <span class="muted">{{ format_duration(section.duration_sec) }}</span></h2>
+    {% for question in section.questions %}
+    {% set number.n = number.n + 1 %}
+    {% set answer = answers.get(question.id) %}
+    <article class="block {% if answer and is_pending(answer) %}pending{% endif %}">
+      <p class="eyebrow">Вопрос {{ number.n }} · {{ kind_label[question.answer_kind] }}{% if question.answer_kind == 'audio' %} · до {{ fmt_points(question.audio_max_points) }}{% endif %}</p>
+      <h3>{{ question.prompt }}</h3>
+      {% for media in question.media %}
+        {% if media.kind == "image" %}
+        <img class="shot" src="{{ url_for('admin.conduct_media', conduct_id=conduct.id, filename=media.file) }}" alt="">
+        {% elif media.kind == "audio" %}
+        <audio controls src="{{ url_for('admin.conduct_media', conduct_id=conduct.id, filename=media.file) }}"></audio>
+        {% elif media.kind == "video" %}
+        <video controls src="{{ url_for('admin.conduct_media', conduct_id=conduct.id, filename=media.file) }}"></video>
+        {% endif %}
+      {% endfor %}
+      {% if attempt.is_paper and question.answer_kind in ("single", "multi") %}
+        {% for choice in question.choices %}
+        <label class="option">
+          <input type="{{ 'radio' if question.answer_kind == 'single' else 'checkbox' }}" name="q-{{ question.id }}" value="{{ choice.id }}" {% if answer and choice.id in selected_ids(answer) %}checked{% endif %}>
+          <span>{{ choice.text }} <em class="muted">{{ fmt_points(choice.points) }} б. если выбран</em></span>
+        </label>
+        {% endfor %}
+      {% elif attempt.is_paper and question.answer_kind == "text" %}
+        <label>Что написали
+          <input type="text" name="q-{{ question.id }}" value="{{ answer.text_value if answer else '' }}">
+        </label>
+        {% if question.accepted %}
+        <ul class="plain">
+          {% for item in question.accepted %}<li>{{ item.text }} — {{ fmt_points(item.points) }}</li>{% endfor %}
+        </ul>
+        {% endif %}
+      {% elif attempt.is_paper and question.answer_kind == "audio" %}
+        <label>Заметка с листа
+          <input type="text" name="q-{{ question.id }}" value="{{ answer.text_value if answer else '' }}">
+        </label>
+      {% else %}
+        <p>Ответ: {{ given_text(question, answer) }}</p>
+        {% if question.answer_kind in ("single", "multi") %}
+        <ul class="plain">
+          {% for choice in question.choices %}
+          <li>{% if answer and choice.id in selected_ids(answer) %}●{% else %}○{% endif %} {{ choice.text }} <span class="muted">{{ fmt_points(choice.points) }}</span></li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+        {% if question.answer_kind == "text" and question.accepted %}
+        <ul class="plain">
+          {% for item in question.accepted %}<li>{{ item.text }} — {{ fmt_points(item.points) }}</li>{% endfor %}
+        </ul>
+        {% endif %}
+      {% endif %}
+      {% if answer and answer.audio_name %}
+      <audio controls src="{{ url_for('admin.answer_audio', conduct_id=conduct.id, answer_id=answer.id) }}"></audio>
+      {% endif %}
+      <p class="muted">{{ explain(question, answer) }}</p>
+      {% if answer %}
+      <label>Баллы вручную{% if answer.manual_points is not none %}, сейчас {{ fmt_points(answer.manual_points) }}{% endif %}
+        <input type="number" step="0.5" name="points-{{ answer.id }}" placeholder="оставить как есть">
+      </label>
+      <label class="check"><input type="checkbox" name="clear-{{ answer.id }}" value="1"> снять ручной балл</label>
+      <label>Заметка
+        <input type="text" name="note-{{ answer.id }}" value="{{ answer.note }}" maxlength="1000">
+      </label>
+      {% endif %}
+    </article>
+    {% endfor %}
+  {% endfor %}
+  <fieldset>
+    <legend>Фото бланка</legend>
+    {% for photo in attempt.photos %}
+    <figure>
+      <img class="shot" src="{{ url_for('admin.photo_file', conduct_id=conduct.id, photo_id=photo.id) }}" alt="Фото бланка">
+    </figure>
+    {% endfor %}
+    <label>Приложить фото
+      <input type="file" name="photos" accept="image/*" multiple>
+    </label>
+  </fieldset>
+  <button class="button" type="submit">Сохранить бланк</button>
+</form>
+{% for photo in attempt.photos %}
+<form method="post" action="{{ url_for('admin.delete_photo', conduct_id=conduct.id, photo_id=photo.id) }}">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button class="button danger" type="submit">Убрать фото {{ loop.index }}</button>
+</form>
+{% endfor %}
+<form method="post" action="{{ url_for('admin.delete_attempt', conduct_id=conduct.id, attempt_id=attempt.id) }}" data-confirm="Удалить команду и её бланк?">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button class="button danger" type="submit">Удалить команду</button>
+</form>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='admin.js') }}"></script>{% endblock %}

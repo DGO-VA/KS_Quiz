@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ conduct.title }}{% endblock %}
+{% block body_class %}projector{% endblock %}
+{% block main_class %}play-wrap projector-wrap{% endblock %}
+{% block content %}
+<div id="stage" data-state="{{ url_for('present.state', token=token) }}">
+  <p class="eyebrow">{{ conduct.title }}</p>
+  <h1>Подготовка экрана</h1>
+</div>
+<noscript><p>Для проектора нужен JavaScript.</p></noscript>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='present.js') }}"></script>{% endblock %}

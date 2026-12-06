@@ -66,6 +66,10 @@ db.sqlite3-journal
 instance/
 .webassets-cache
 
+# KS Quiz runtime
+data/
+.tools/
+
 # Scrapy stuff:
 .scrapy
 

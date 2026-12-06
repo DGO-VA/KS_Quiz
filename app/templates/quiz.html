@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+{% block title %}{{ quiz.title }} · KS Quiz{% endblock %}
+{% block content %}
+<p class="eyebrow"><a href="{{ url_for('admin.dashboard') }}">Квизы</a></p>
+<h1>{{ quiz.title }}</h1>
+<form method="post" action="{{ url_for('admin.save_quiz', quiz_id=quiz.id) }}" class="settings">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Название
+    <input type="text" name="title" value="{{ quiz.title }}" maxlength="200" required>
+  </label>
+  <label>Описание для титульного экрана
+    <textarea name="description" rows="3" maxlength="5000">{{ quiz.description }}</textarea>
+  </label>
+  <label>Команд не больше
+    <input type="number" name="team_limit" min="1" max="500" value="{{ quiz.team_limit }}">
+  </label>
+  <label>Минут на весь экзамен
+    <input type="number" name="exam_limit_min" min="1" max="1440" step="0.25" value="{% if quiz.exam_limit_sec %}{{ minutes_value(quiz.exam_limit_sec) }}{% endif %}" placeholder="без общего таймера">
+  </label>
+  <button class="button" type="submit">Сохранить карточку</button>
+</form>
+<div class="row-actions">
+  <form method="post" action="{{ url_for('admin.duplicate_quiz', quiz_id=quiz.id) }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="button secondary" type="submit">Сделать копию</button>
+  </form>
+  <form method="post" action="{{ url_for('admin.archive_quiz', quiz_id=quiz.id) }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="button secondary" type="submit">{% if quiz.archived %}Вернуть из архива{% else %}В архив квизов{% endif %}</button>
+  </form>
+  <form method="post" action="{{ url_for('admin.delete_quiz', quiz_id=quiz.id) }}" data-confirm="Удалить квиз без проведений?">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="button danger" type="submit">Удалить квиз</button>
+  </form>
+</div>
+
+<section>
+  <h2>Разделы и вопросы</h2>
+  <p class="muted">Баллы задаются здесь. То, что не попало в список формулировок, потом подсветится на сверке.</p>
+  {% for section in quiz.sections %}
+  <article class="block">
+    <form method="post" action="{{ url_for('admin.update_section', quiz_id=quiz.id, section_id=section.id) }}" class="section-edit">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Раздел
+        <input type="text" name="title" value="{{ section.title }}" maxlength="200">
+      </label>
+      <label>Как идёт
+        <select name="flow">
+          {% for value, label in flow_label.items() %}
+          <option value="{{ value }}" {% if section.flow == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Минуты
+        <input type="number" name="duration_min" min="0.25" max="1440" step="0.25" value="{{ '%g' % (section.duration_sec / 60) }}">
+      </label>
+      <button class="button secondary" type="submit">Сохранить</button>
+    </form>
+    <div class="row-actions">
+      <form method="post" action="{{ url_for('admin.move_section', quiz_id=quiz.id, section_id=section.id) }}">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="direction" value="up">
+        <button class="button secondary" type="submit">Выше</button>
+      </form>
+      <form method="post" action="{{ url_for('admin.move_section', quiz_id=quiz.id, section_id=section.id) }}">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="direction" value="down">
+        <button class="button secondary" type="submit">Ниже</button>
+      </form>
+      <form method="post" action="{{ url_for('admin.delete_section', quiz_id=quiz.id, section_id=section.id) }}" data-confirm="Удалить раздел вместе с вопросами?">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="button danger" type="submit">Удалить раздел</button>
+      </form>
+    </div>
+    <ul class="question-list">
+      {% for question in section.questions %}
+      <li>
+        <div>
+          <strong>{{ kind_label[question.answer_kind] }}</strong>
+          <span>до {{ fmt_points(live_max(question)) }} б.</span>
+          <p>{{ question.prompt or "Без текста, есть медиа" }}</p>
+        </div>
+        <div class="row-actions">
+          <a class="button secondary" href="{{ url_for('admin.question_edit', quiz_id=quiz.id, question_id=question.id) }}">Править</a>
+          <form method="post" action="{{ url_for('admin.move_question', quiz_id=quiz.id, question_id=question.id) }}">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="direction" value="up">
+            <button class="button secondary" type="submit">Выше</button>
+          </form>
+          <form method="post" action="{{ url_for('admin.move_question', quiz_id=quiz.id, question_id=question.id) }}">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="direction" value="down">
+            <button class="button secondary" type="submit">Ниже</button>
+          </form>
+          <form method="post" action="{{ url_for('admin.delete_question', quiz_id=quiz.id, question_id=question.id) }}" data-confirm="Удалить вопрос?">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <button class="button danger" type="submit">Удалить</button>
+          </form>
+        </div>
+      </li>
+      {% else %}
+      <li class="muted">В разделе пока нет вопросов.</li>
+      {% endfor %}
+    </ul>
+    <p><a class="button" href="{{ url_for('admin.question_new', quiz_id=quiz.id, section=section.id) }}">Добавить вопрос</a></p>
+  </article>
+  {% else %}
+  <p class="muted">Разделов ещё нет. Добавьте первый: у него будет свой таймер.</p>
+  {% endfor %}
+  <form method="post" action="{{ url_for('admin.add_section', quiz_id=quiz.id) }}" class="section-edit">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Новый раздел
+      <input type="text" name="title" maxlength="200" placeholder="Например, разминка">
+    </label>
+    <label>Как идёт
+      <select name="flow">
+        {% for value, label in flow_label.items() %}
+        <option value="{{ value }}">{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Минуты
+      <input type="number" name="duration_min" min="0.25" max="1440" step="0.25" value="5">
+    </label>
+    <button class="button" type="submit">Добавить раздел</button>
+  </form>
+</section>
+
+<section>
+  <h2>Проведения</h2>
+  <p class="muted">Каждое проведение снимает копию вопросов. Правки конструктора его уже не меняют.</p>
+  <form method="post" action="{{ url_for('admin.create_conduct', quiz_id=quiz.id) }}" class="section-edit">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Название запуска
+      <input type="text" name="title" maxlength="240" placeholder="Можно оставить пустым">
+    </label>
+    <label>Как проходит
+      <select name="mode">
+        <option value="sync">Все вместе, один таймер</option>
+        <option value="free">Свободный старт кнопкой</option>
+        <option value="paper">Бумага и проектор</option>
+      </select>
+    </label>
+    <button class="button" type="submit">Создать проведение</button>
+  </form>
+  <h3>Сейчас</h3>
+  <div class="tiles">
+    {% for conduct in active %}
+    <article class="tile">
+      <h2><a href="{{ url_for('admin.conduct_detail', conduct_id=conduct.id) }}">{{ conduct.title }}</a></h2>
+      <p>{{ mode_label[conduct.mode] }} · {{ status_label[conduct.status] }}</p>
+      <p class="muted">{{ format_dt(conduct.created_at) }} · команд {{ conduct.attempts|length }}/{{ conduct.team_limit }}</p>
+      {% set pending = pending_of(conduct) %}
+      {% if pending %}<a class="badge badge-warn" href="{{ url_for('admin.review', conduct_id=conduct.id, pending=1) }}">Не проверено: {{ pending }}</a>{% endif %}
+    </article>
+    {% else %}
+    <p class="muted">Пока не проводили.</p>
+    {% endfor %}
+  </div>
+  <h3>Архив запусков</h3>
+  <div class="tiles">
+    {% for conduct in archived %}
+    <article class="tile">
+      <h2><a href="{{ url_for('admin.conduct_detail', conduct_id=conduct.id) }}">{{ conduct.title }}</a></h2>
+      <p class="muted">{{ mode_label[conduct.mode] }} · {{ format_dt(conduct.created_at) }}</p>
+    </article>
+    {% else %}
+    <p class="muted">Архив пуст.</p>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='admin.js') }}"></script>{% endblock %}
